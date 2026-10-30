@@ -1,7 +1,8 @@
 # Reproducible DataOps Pipeline with Versioning and Rollback
 
 > **Projet Académique Data Engineering & DataOps**  
-> Pipeline de données reproductible intégrant le versionnement du code (Git), le versionnement des données (DVC), le stockage analytique (DuckDB), les transformations modulaires (dbt), la validation automatisée (pytest & dbt tests), et une procédure sécurisée de rollback.
+> Pipeline de données reproductible intégrant le versionnement du code (Git), le versionnement des données (DVC), le stockage analytique (DuckDB), les transformations modulaires (dbt), la validation automatisée (pytest & dbt tests), et une procédure sécurisée de rollback.  
+> 👥 **Organisation de l'équipe (Amina & Firdawss) :** Voir la répartition détaillée des tâches dans [docs/tasks_division.md](docs/tasks_division.md).
 
 ---
 
