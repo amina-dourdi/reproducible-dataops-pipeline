@@ -1,0 +1,55 @@
+# ==============================================================================
+# Git Ignore - Reproducible DataOps Pipeline
+# ==============================================================================
+
+# 1. Données volumineuses (gérées par DVC, NE PAS versionner dans Git)
+data/raw/*.csv
+data/cleaned/*.csv
+data/processed/*.csv
+data/**/*.csv
+
+# Conserver les dossiers vides grâce aux .gitkeep
+!.gitkeep
+
+# Conserver les petits jeux de données de test / fixtures
+!tests/fixtures/*.csv
+
+# 2. Base de données DuckDB locale (générée par le pipeline)
+database/*.duckdb
+database/*.duckdb.wal
+database/*.duckdb.tmp
+
+# 3. Environnements virtuels Python
+venv/
+.venv/
+env/
+ENV/
+
+# 4. Caches Python & Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+
+# 5. Fichiers d'environnement & Secrets
+.env
+.env.local
+
+# 6. Artefacts et logs dbt
+dbt_project/target/
+dbt_project/dbt_packages/
+dbt_project/logs/
+
+# 7. Cache local et fichiers temporaires DVC
+.dvc/cache/
+.dvc/tmp/
+
+# 8. Fichiers système & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
