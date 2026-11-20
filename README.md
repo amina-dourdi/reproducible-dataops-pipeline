@@ -2,7 +2,9 @@
 
 > **Projet Académique Data Engineering & DataOps**  
 > Pipeline de données reproductible intégrant le versionnement du code (Git), le versionnement des données (DVC), le stockage analytique (DuckDB), les transformations modulaires (dbt), la validation automatisée (pytest & dbt tests), et une procédure sécurisée de rollback.  
-> 👥 **Organisation de l'équipe (Amina & Firdawss) :** Voir la répartition détaillée des tâches dans [docs/tasks_division.md](docs/tasks_division.md).
+> 👥 **Organisation de l'équipe (Amina & Firdawss) :** Voir la répartition détaillée des tâches dans [docs/tasks_division.md](docs/tasks_division.md).  
+> 📊 **Dictionnaire des données & Métriques :** Voir le contrat de données complet dans [docs/metrics_and_data_dictionary.md](docs/metrics_and_data_dictionary.md).  
+> 📓 **Notebook d'Exploration (EDA) :** Voir l'analyse détaillée dans [notebooks/01_exploratory_data_analysis.ipynb](notebooks/01_exploratory_data_analysis.ipynb).
 
 ---
 
