@@ -54,3 +54,4 @@ Thumbs.db
 .vscode/
 .idea/
 
+dbt_project/.user.yml
