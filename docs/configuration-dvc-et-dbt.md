@@ -117,9 +117,9 @@ Le nom du profil correspond à celui de `dbt_project.yml`. La cible `dev` indiqu
 Depuis la racine du dépôt :
 
 ```powershell
-$env:DBT_DUCKDB_PATH = Join-Path (Get-Location).Path "database\bike_sharing_dbt_dev.duckdb"
-
+$env:DBT_DUCKDB_PATH = Join-Path (Get-Location).Path "database\bike_sharing.duckdb"
 .\.venv\Scripts\dbt.exe debug --project-dir .\dbt_project --profiles-dir .\dbt_project
+
 ```
 
 `dbt debug` vérifie que dbt trouve sa configuration et se connecte à DuckDB. Il peut créer une base locale vide : c’est normal. **Aucune table brute, aucun modèle et aucun test de données ne sont nécessaires pour cette vérification.** La variable doit être redéfinie dans un nouveau terminal. Plus tard, elle devra pointer vers la base utilisée par l’ingestion d’Amina.
