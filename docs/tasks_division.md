@@ -214,9 +214,9 @@ flowchart TD
 | :-: | :--- | :--- | :-: |
 | A1 | `requirements.txt` | Remplir les dépendances nécessaires | ✅ Terminé |
 | A2 | `.env.example` | Définir les variables d'environnement type | ✅ Terminé |
-| A3 | `ingestion/validate_schema.py` | Validation colonnes, types et règles | À faire |
-| A4 | `ingestion/load_data.py` | Lecture CSV et écriture dans DuckDB | À faire |
-| A5 | `tests/fixtures/sample_hour.csv` | Créer un mini dataset de test (20-30 lignes) | À faire |
+| A3 | `ingestion/validate_schema.py` | Validation colonnes, types et règles | ✅ Terminé |
+| A4 | `ingestion/load_data.py` | Lecture CSV et écriture dans DuckDB | ✅ Terminé |
+| A5 | `tests/fixtures/sample_hour.csv` | Créer un mini dataset de test (20-30 lignes) | ✅ Terminé |
 | A6 | `tests/test_ingestion.py` | Tests de robustesse de chargement | À faire |
 | A7 | `tests/test_data_quality.py` | Tests pytest de cohérence métier (`cnt`) | À faire |
 | A8 | `scripts/run_pipeline.py` | Script principal d'exécution séquentielle | À faire |
