@@ -1,1 +1,24 @@
+# ==============================================================================
+# Reproducible DataOps Pipeline - Python Dependencies
+# ==============================================================================
 
+# Data manipulation & inspection
+pandas>=2.0.0
+numpy>=1.24.0
+
+# Embedded OLAP Database & dbt
+duckdb>=0.9.0
+dbt-core>=1.7.0
+dbt-duckdb>=1.7.0
+
+# Data Version Control (DVC)
+dvc>=3.30.0
+
+# Testing & Quality Assurance
+pytest>=7.4.0
+
+# Environment variables & utilities
+python-dotenv>=1.0.0
+
+# Exploratory Data Analysis (EDA) & Plotting
+matplotlib>=3.7.0

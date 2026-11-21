@@ -33,6 +33,7 @@ __pycache__/
 .pytest_cache/
 .coverage
 htmlcov/
+.ipynb_checkpoints/
 
 # 5. Fichiers d'environnement & Secrets
 .env
