@@ -1,1 +1,5 @@
 
+name: bike_sharing
+version: '1.0.0'
+config-version: 2
+profile: bike_sharing_project
