@@ -55,8 +55,8 @@ def test_load_raw_data_success(tmp_path):
         count_in_db = con.execute(f"SELECT COUNT(*) FROM {table_name}").fetchone()[0]
         assert count_in_db == 25, f"Nombre de lignes dans DuckDB ({count_in_db}) != 25."
 
-        # Vérification des colonnes créées
-        cols = [c[0] for c in con.execute(f"PRAGMA table_info('{table_name}')").fetchall()]
+        # Vérification des colonnes créées (c[1] correspond au nom de colonne dans PRAGMA table_info)
+        cols = [c[1] for c in con.execute(f"PRAGMA table_info('{table_name}')").fetchall()]
         assert "instant" in cols
         assert "casual" in cols
         assert "registered" in cols
