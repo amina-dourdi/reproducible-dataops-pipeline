@@ -1,0 +1,17 @@
+# This file documents the staging model and declares its dbt data tests.
+# The SQL model defines which columns appear in the view.
+version: 2
+
+models:
+  - name: stg_bike_hour
+    columns:
+      - name: record_id
+        data_tests:
+          - not_null
+          - unique
+      - name: rental_date
+        data_tests:
+          - not_null
+      - name: rental_hour
+        data_tests:
+          - not_null
