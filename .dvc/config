@@ -1,0 +1,6 @@
+[core]
+    remote = b2
+['remote "b2"']
+    url = s3://reproducible-bike-dataops/bike-sharing
+    endpointurl = https://s3.eu-central-003.backblazeb2.com
+    region = eu-central-003
