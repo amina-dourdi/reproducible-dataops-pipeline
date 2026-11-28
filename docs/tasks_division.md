@@ -219,7 +219,7 @@ flowchart TD
 | A5 | `tests/fixtures/sample_hour.csv` | Créer un mini dataset de test (20-30 lignes) | ✅ Terminé |
 | A6 | `tests/test_ingestion.py` | Tests de robustesse de chargement | ✅ Terminé |
 | A7 | `tests/test_data_quality.py` | Tests pytest de cohérence métier (`cnt`) | ✅ Terminé |
-| A8 | `scripts/run_pipeline.py` | Script principal d'exécution séquentielle | À faire |
+| A8 | `scripts/run_pipeline.py` | Script principal d'exécution séquentielle | ✅ Terminé |
 | A9 | `scripts/rollback.py` | Script interactif et sécurisé de rollback | À faire |
 
 ---
