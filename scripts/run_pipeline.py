@@ -1,13 +1,13 @@
 """
-Orchestrateur Principal du Pipeline DataOps
-Projet : Reproducible DataOps Pipeline with Versioning and Rollback
-Responsable : Amina (Phase 4 - Tâche A8)
+Main DataOps Pipeline Orchestrator
+Project: Reproducible DataOps Pipeline with Versioning and Rollback
+Author: Amina (Phase 4 - Task A8)
 
-Exécute de bout en bout et de manière reproductible :
-  1. Ingestion des données brutes & validation du schéma (Python -> DuckDB)
-  2. Transformations analytiques SQL (dbt run)
-  3. Contrôles qualité SQL (dbt test)
-  4. Tests unitaires et d'intégrité Python (pytest)
+Executes the full pipeline end-to-end in a reproducible sequence:
+  1. Raw data ingestion & schema validation (Python -> DuckDB)
+  2. Analytical SQL transformations (dbt run)
+  3. SQL data quality checks (dbt test)
+  4. Python unit and data contract tests (pytest)
 """
 
 import os
@@ -20,23 +20,23 @@ import subprocess
 from pathlib import Path
 from dotenv import load_dotenv
 
-# Ajout de la racine du projet au sys.path
+# Add project root to sys.path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from ingestion.load_data import load_raw_data
 
-# Chargement des variables d'environnement (.env)
+# Load environment variables (.env)
 load_dotenv(PROJECT_ROOT / ".env")
 
-# Configuration du logging
+# Logging configuration
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
 
 def get_dbt_executable() -> str:
-    """Localise l'exécutable dbt dans l'environnement virtuel courant ou dans le PATH."""
+    """Locate the dbt executable in the active virtual environment or system PATH."""
     venv_dbt = Path(sys.executable).parent / ("dbt.exe" if os.name == "nt" else "dbt")
     if venv_dbt.exists():
         return str(venv_dbt)
@@ -44,20 +44,20 @@ def get_dbt_executable() -> str:
     if system_dbt:
         return system_dbt
     raise FileNotFoundError(
-        "L'exécutable 'dbt' est introuvable. Vérifiez que 'dbt-duckdb' est installé dans votre venv."
+        "The 'dbt' executable was not found. Make sure 'dbt-duckdb' is installed in your venv."
     )
 
 
 def run_command(cmd: list[str], cwd: Path, env: dict[str, str], step_name: str) -> None:
-    """Exécute une commande système et lève une erreur si le code de sortie != 0 (Fail-Fast)."""
-    logger.info(f"Commande exécutée : {' '.join(cmd)}")
+    """Run a system command and raise an error if exit code != 0 (Fail-Fast)."""
+    logger.info(f"Running command: {' '.join(cmd)}")
     result = subprocess.run(cmd, cwd=str(cwd), env=env)
     if result.returncode != 0:
-        raise RuntimeError(f"Échec à l'étape '{step_name}' (code de sortie : {result.returncode}).")
+        raise RuntimeError(f"Step '{step_name}' failed (exit code: {result.returncode}).")
 
 
 def print_banner(title: str) -> None:
-    """Affiche une bannière lisible pour séparer les étapes du pipeline."""
+    """Print a formatted banner to separate pipeline stages."""
     separator = "=" * 70
     print(f"\n{separator}\n  {title}\n{separator}")
 
@@ -68,80 +68,80 @@ def run_pipeline(
     skip_dbt: bool = False,
     skip_pytest: bool = False,
 ) -> None:
-    """Orchestre les 4 étapes du pipeline DataOps avec arrêt immédiat en cas d'erreur."""
+    """Orchestrate the 4 DataOps pipeline stages with immediate stop on failure."""
     start_time = time.time()
     dbt_dir = PROJECT_ROOT / "dbt_project"
 
-    # Préparation de l'environnement partagé (connecte dbt à la même base DuckDB que l'ingestion)
+    # Prepare shared environment (points dbt to the same DuckDB database used by ingestion)
     pipeline_env = os.environ.copy()
     pipeline_env["DBT_DUCKDB_PATH"] = str(duckdb_path.resolve())
 
     # --------------------------------------------------------------------------
-    # ÉTAPE 1 : Ingestion & Validation du schéma Python -> DuckDB
+    # STEP 1: Raw Data Ingestion & Schema Validation (Python -> DuckDB)
     # --------------------------------------------------------------------------
-    print_banner("ÉTAPE 1/4 : Ingestion & Validation du Schéma (Python -> DuckDB)")
+    print_banner("STEP 1/4: Ingestion & Schema Validation (Python -> DuckDB)")
     loaded_rows = load_raw_data(
         csv_path=str(raw_data_path),
         db_path=str(duckdb_path),
         table_name="raw_bike_hour",
         validate=True,
     )
-    logger.info(f"Étape 1 terminée : {loaded_rows} lignes chargées dans '{duckdb_path}'.")
+    logger.info(f"Step 1 completed: {loaded_rows} rows loaded into '{duckdb_path}'.")
 
     # --------------------------------------------------------------------------
-    # ÉTAPE 2 & 3 : Transformations et Tests dbt (dbt run + dbt test)
+    # STEP 2 & 3: dbt Transformations and Tests (dbt run + dbt test)
     # --------------------------------------------------------------------------
     if not skip_dbt:
         dbt_exe = get_dbt_executable()
 
-        print_banner("ÉTAPE 2/4 : Transformations Analytiques SQL (dbt run)")
+        print_banner("STEP 2/4: Analytical SQL Transformations (dbt run)")
         run_command(
             cmd=[dbt_exe, "run", "--project-dir", str(dbt_dir), "--profiles-dir", str(dbt_dir)],
             cwd=PROJECT_ROOT,
             env=pipeline_env,
             step_name="dbt run",
         )
-        logger.info("Étape 2 terminée : Modèles dbt exécutés avec succès.")
+        logger.info("Step 2 completed: dbt models built successfully.")
 
-        print_banner("ÉTAPE 3/4 : Contrôles Qualité SQL (dbt test)")
+        print_banner("STEP 3/4: SQL Data Quality Checks (dbt test)")
         run_command(
             cmd=[dbt_exe, "test", "--project-dir", str(dbt_dir), "--profiles-dir", str(dbt_dir)],
             cwd=PROJECT_ROOT,
             env=pipeline_env,
             step_name="dbt test",
         )
-        logger.info("Étape 3 terminée : Tous les tests dbt sont passés.")
+        logger.info("Step 3 completed: all dbt tests passed.")
     else:
-        logger.warning("Étapes dbt ignorées (--skip-dbt).")
+        logger.warning("dbt steps skipped (--skip-dbt).")
 
     # --------------------------------------------------------------------------
-    # ÉTAPE 4 : Tests Unitaires Python (pytest)
+    # STEP 4: Python Unit Tests (pytest)
     # --------------------------------------------------------------------------
     if not skip_pytest:
-        print_banner("ÉTAPE 4/4 : Tests Unitaires & Qualité Python (pytest)")
+        print_banner("STEP 4/4: Python Unit & Data Quality Tests (pytest)")
         run_command(
             cmd=[sys.executable, "-m", "pytest", "tests/", "-v"],
             cwd=PROJECT_ROOT,
             env=pipeline_env,
             step_name="pytest",
         )
-        logger.info("Étape 4 terminée : Tous les tests pytest sont passés.")
+        logger.info("Step 4 completed: all pytest tests passed.")
     else:
-        logger.warning("Étape pytest ignorée (--skip-pytest).")
+        logger.warning("pytest step skipped (--skip-pytest).")
 
     elapsed = time.time() - start_time
-    print_banner(f"PIPELINE TERMINÉ AVEC SUCCÈS en {elapsed:.2f}s")
+    print_banner(f"PIPELINE COMPLETED SUCCESSFULLY in {elapsed:.2f}s")
 
 
 def main() -> None:
     default_csv = PROJECT_ROOT / os.getenv("RAW_DATA_PATH", "data/raw/hour.csv")
     default_db = PROJECT_ROOT / os.getenv("DUCKDB_PATH", "database/bike_sharing.duckdb")
 
-    parser = argparse.ArgumentParser(description="Exécute le pipeline DataOps complet de bout en bout.")
-    parser.add_argument("--input", type=Path, default=default_csv, help="Chemin vers le CSV brut.")
-    parser.add_argument("--db", type=Path, default=default_db, help="Chemin vers la base DuckDB.")
-    parser.add_argument("--skip-dbt", action="store_true", help="Ignorer les étapes dbt run et dbt test.")
-    parser.add_argument("--skip-pytest", action="store_true", help="Ignorer l'étape pytest.")
+    parser = argparse.ArgumentParser(description="Run the full DataOps pipeline end-to-end.")
+    parser.add_argument("--input", type=Path, default=default_csv, help="Path to raw CSV file.")
+    parser.add_argument("--db", type=Path, default=default_db, help="Path to DuckDB database.")
+    parser.add_argument("--skip-dbt", action="store_true", help="Skip dbt run and dbt test steps.")
+    parser.add_argument("--skip-pytest", action="store_true", help="Skip pytest step.")
 
     args = parser.parse_args()
 
@@ -153,7 +153,7 @@ def main() -> None:
             skip_pytest=args.skip_pytest,
         )
     except Exception as exc:
-        logger.error(f"\n[ÉCHEC DU PIPELINE] {exc}")
+        logger.error(f"\n[PIPELINE FAILED] {exc}")
         sys.exit(1)
 
 

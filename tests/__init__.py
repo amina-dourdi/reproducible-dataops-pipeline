@@ -1,1 +1,1 @@
-"""Package tests pour le pipeline DataOps."""
+"""Tests package for the DataOps pipeline."""

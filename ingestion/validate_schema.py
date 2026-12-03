@@ -1,18 +1,18 @@
 """
-Module de validation du schéma et des règles qualité (Data Contracts)
-Projet : Reproducible DataOps Pipeline with Versioning and Rollback
-Responsable : Amina (Phase 2)
+Schema Validation and Data Quality Contracts Module
+Project: Reproducible DataOps Pipeline with Versioning and Rollback
+Author: Amina (Phase 2)
 """
 
 import logging
 from typing import List, Tuple, Dict, Any
 import pandas as pd
 
-# Configuration du logging
+# Logging configuration
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
-# Colonnes obligatoires attendues dans le fichier hour.csv (UCI Bike Sharing)
+# Required columns expected in hour.csv (UCI Bike Sharing dataset)
 EXPECTED_COLUMNS = [
     "instant",
     "dteday",
@@ -33,7 +33,7 @@ EXPECTED_COLUMNS = [
     "cnt",
 ]
 
-# Colonnes clés ne devant contenir aucune valeur nulle
+# Critical columns that must not contain any null values
 CRITICAL_NOT_NULL_COLUMNS = [
     "instant",
     "dteday",
@@ -43,7 +43,7 @@ CRITICAL_NOT_NULL_COLUMNS = [
     "cnt",
 ]
 
-# Bornes valides des variables métier et physiques
+# Valid bounds for business and physical variables
 COLUMN_RANGES = {
     "hr": (0, 23),
     "season": (1, 4),
@@ -60,74 +60,74 @@ COLUMN_RANGES = {
 
 
 class SchemaValidationError(Exception):
-    """Exception levée lorsqu'un jeu de données viole le schéma ou les contrats de données."""
+    """Exception raised when a dataset violates the schema or data contracts."""
     pass
 
 
 def validate_required_columns(df: pd.DataFrame, expected_columns: List[str] = EXPECTED_COLUMNS) -> Tuple[bool, List[str]]:
-    """Vérifie que toutes les colonnes obligatoires sont présentes dans le DataFrame."""
+    """Verify that all required columns are present in the DataFrame."""
     missing = [col for col in expected_columns if col not in df.columns]
     if missing:
-        msg = f"Colonnes obligatoires manquantes : {missing}"
+        msg = f"Missing required columns: {missing}"
         logger.error(msg)
         return False, [msg]
-    logger.info("Validation des colonnes obligatoires : OK (17/17 colonnes présentes).")
+    logger.info("Required columns validation: OK (17/17 columns present).")
     return True, []
 
 
 def validate_no_nulls(df: pd.DataFrame, critical_columns: List[str] = CRITICAL_NOT_NULL_COLUMNS) -> Tuple[bool, List[str]]:
-    """Vérifie l'absence de valeurs nulles sur les colonnes clés."""
+    """Verify that critical columns contain no null values."""
     errors = []
     for col in critical_columns:
         if col in df.columns:
             null_count = df[col].isnull().sum()
             if null_count > 0:
-                msg = f"La colonne critique '{col}' contient {null_count} valeur(s) nulle(s)."
+                msg = f"Critical column '{col}' contains {null_count} null value(s)."
                 logger.error(msg)
                 errors.append(msg)
-    
+
     if errors:
         return False, errors
-    logger.info(f"Validation des valeurs nulles : OK (aucune valeur manquante sur les colonnes critiques).")
+    logger.info("Null values validation: OK (no missing values in critical columns).")
     return True, []
 
 
 def validate_column_ranges(df: pd.DataFrame, ranges: Dict[str, Tuple[Any, Any]] = COLUMN_RANGES) -> Tuple[bool, List[str]]:
-    """Vérifie que les valeurs numériques respectent les plages de validité définies."""
+    """Verify that numeric values fall within the defined valid bounds."""
     errors = []
     for col, (min_val, max_val) in ranges.items():
         if col in df.columns:
             out_of_bounds = df[(df[col] < min_val) | (df[col] > max_val)]
             if len(out_of_bounds) > 0:
                 msg = (
-                    f"La colonne '{col}' contient {len(out_of_bounds)} valeur(s) hors bornes "
-                    f"[{min_val}, {max_val}]. Exemple(s) : {out_of_bounds[col].head(3).tolist()}"
+                    f"Column '{col}' contains {len(out_of_bounds)} out-of-bounds value(s) "
+                    f"[{min_val}, {max_val}]. Sample(s): {out_of_bounds[col].head(3).tolist()}"
                 )
                 logger.error(msg)
                 errors.append(msg)
-    
-    # Vérification des volumes positifs
+
+    # Check non-negative rental counts
     for count_col in ["casual", "registered", "cnt"]:
         if count_col in df.columns:
             negatives = df[df[count_col] < 0]
             if len(negatives) > 0:
-                msg = f"La colonne '{count_col}' contient {len(negatives)} valeur(s) négative(s)."
+                msg = f"Column '{count_col}' contains {len(negatives)} negative value(s)."
                 logger.error(msg)
                 errors.append(msg)
 
     if errors:
         return False, errors
-    logger.info("Validation des plages de valeurs numériques : OK.")
+    logger.info("Numeric ranges validation: OK.")
     return True, []
 
 
 def validate_business_rule(df: pd.DataFrame) -> Tuple[bool, List[str]]:
     """
-    Vérifie la règle métier cardinale :
+    Verify the core business rule:
     cnt == casual + registered
     """
     if not all(col in df.columns for col in ["casual", "registered", "cnt"]):
-        msg = "Impossible de valider la règle métier : colonnes casual, registered ou cnt absentes."
+        msg = "Cannot validate business rule: columns casual, registered, or cnt are missing."
         logger.error(msg)
         return False, [msg]
 
@@ -136,53 +136,53 @@ def validate_business_rule(df: pd.DataFrame) -> Tuple[bool, List[str]]:
     nb_violations = len(discrepancies)
 
     if nb_violations > 0:
-        msg = f"Règle métier violée : {nb_violations} ligne(s) ont cnt != casual + registered."
+        msg = f"Business rule violated: {nb_violations} row(s) have cnt != casual + registered."
         logger.error(msg)
         return False, [msg]
 
-    logger.info("Validation de la règle métier (cnt == casual + registered) : OK (100% conforme).")
+    logger.info("Business rule validation (cnt == casual + registered): OK (100% compliant).")
     return True, []
 
 
 def validate_dataset(df: pd.DataFrame, strict: bool = True) -> bool:
     """
-    Orchestre l'ensemble des validations de schéma et de qualité de données.
-    
+    Run all schema and data quality validations.
+
     Args:
-        df: DataFrame Pandas à valider.
-        strict: Si True, lève une SchemaValidationError au premier échec (Fail-Fast).
-        
+        df: Pandas DataFrame to validate.
+        strict: If True, raises SchemaValidationError on failure (Fail-Fast).
+
     Returns:
-        bool: True si toutes les validations passent.
-        
+        bool: True if all validations pass.
+
     Raises:
-        SchemaValidationError: Si une validation échoue et que strict=True.
+        SchemaValidationError: If any validation fails and strict=True.
     """
-    logger.info(f"Démarrage de la validation du dataset ({len(df)} lignes)...")
+    logger.info(f"Starting dataset validation ({len(df)} rows)...")
     all_errors = []
 
-    # 1. Vérification des colonnes requises
+    # 1. Check required columns
     ok_cols, err_cols = validate_required_columns(df)
     all_errors.extend(err_cols)
 
-    # 2. Vérification de l'absence de nulls sur colonnes critiques
+    # 2. Check for nulls in critical columns
     ok_nulls, err_nulls = validate_no_nulls(df)
     all_errors.extend(err_nulls)
 
-    # 3. Vérification des plages autorisées
+    # 3. Check numeric bounds
     ok_ranges, err_ranges = validate_column_ranges(df)
     all_errors.extend(err_ranges)
 
-    # 4. Vérification de la règle métier
+    # 4. Check core business rule
     ok_rule, err_rule = validate_business_rule(df)
     all_errors.extend(err_rule)
 
     if all_errors:
         error_summary = "\n - " + "\n - ".join(all_errors)
         if strict:
-            raise SchemaValidationError(f"Échec de validation du schéma de données :{error_summary}")
-        logger.warning(f"Validation échouée avec avertissements :{error_summary}")
+            raise SchemaValidationError(f"Data schema validation failed:{error_summary}")
+        logger.warning(f"Validation failed with warnings:{error_summary}")
         return False
 
-    logger.info(" Validation complète du schéma réussie avec succès.")
+    logger.info("Full schema validation completed successfully.")
     return True

@@ -1,7 +1,7 @@
 """
-Tests de validation de la qualité des données (validate_schema.py)
-Projet : Reproducible DataOps Pipeline with Versioning and Rollback
-Responsable : Amina (Phase 3 - Tâche A7)
+Data Quality Validation Tests (validate_schema.py)
+Project: Reproducible DataOps Pipeline with Versioning and Rollback
+Author: Amina (Phase 3 - Task A7)
 """
 
 import sys
@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import pandas as pd
 
-# Ajout de la racine du projet au sys.path
+# Add project root to sys.path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
@@ -28,68 +28,68 @@ FIXTURE_PATH = Path(__file__).parent / "fixtures" / "sample_hour.csv"
 
 @pytest.fixture
 def sample_dataframe() -> pd.DataFrame:
-    """Fixture retournant une copie fraîche du jeu de test valide."""
+    """Fixture returning a fresh copy of the valid sample dataset."""
     return pd.read_csv(FIXTURE_PATH)
 
 
 # ==============================================================================
-# 1. Tests sur données valides (Cas Passants)
+# 1. Valid Data Tests (Passing Cases)
 # ==============================================================================
 
 def test_validate_dataset_on_valid_fixture(sample_dataframe):
-    """Vérifie que le dataset de test valide passe l'ensemble des validations avec succès."""
+    """Verify that the valid sample dataset passes all validations."""
     is_valid = validate_dataset(sample_dataframe, strict=True)
     assert is_valid is True
 
 
 def test_validate_business_rule_valid_data(sample_dataframe):
-    """Vérifie que la règle cnt == casual + registered est vérifiée sur 100% des lignes de test."""
+    """Verify that cnt == casual + registered holds for 100% of test rows."""
     ok, errors = validate_business_rule(sample_dataframe)
     assert ok is True
     assert len(errors) == 0
 
 
 def test_validate_required_columns_valid_data(sample_dataframe):
-    """Vérifie la conformité de l'ensemble des 17 colonnes obligatoires."""
+    """Verify that all 17 required columns are present."""
     ok, errors = validate_required_columns(sample_dataframe)
     assert ok is True
     assert len(errors) == 0
 
 
 def test_validate_no_nulls_valid_data(sample_dataframe):
-    """Vérifie l'absence de valeurs nulles sur les colonnes clés du jeu de test."""
+    """Verify there are no null values in critical columns."""
     ok, errors = validate_no_nulls(sample_dataframe)
     assert ok is True
     assert len(errors) == 0
 
 
 # ==============================================================================
-# 2. Tests de robustesse et Détection d'Anomalies (Fail-Fast)
+# 2. Robustness & Anomaly Detection Tests (Fail-Fast)
 # ==============================================================================
 
 def test_business_rule_violation_detected(sample_dataframe):
     """
-    Règle métier : cnt doit être égal à casual + registered.
-    Vérifie qu'une altération de cnt est immédiatement détectée et lève une exception.
+    Business rule: cnt must equal casual + registered.
+    Verify that tampering with cnt is immediately detected and raises an error.
     """
     corrupted_df = sample_dataframe.copy()
-    # Injection d'une anomalie volontaire sur la première ligne (cnt faux)
+    # Inject a deliberate anomaly in the first row (incorrect cnt)
     corrupted_df.loc[0, "cnt"] = corrupted_df.loc[0, "casual"] + corrupted_df.loc[0, "registered"] + 999
 
-    # Contrôle de la fonction unitaire
+    # Check unit function
     ok, errors = validate_business_rule(corrupted_df)
     assert ok is False
     assert len(errors) == 1
-    assert "Règle métier violée" in errors[0]
+    assert "Business rule violated" in errors[0]
 
-    # Contrôle du Fail-Fast dans le validateur global
+    # Check Fail-Fast in global validator
     with pytest.raises(SchemaValidationError) as exc_info:
         validate_dataset(corrupted_df, strict=True)
-    assert "Règle métier violée" in str(exc_info.value)
+    assert "Business rule violated" in str(exc_info.value)
 
 
 def test_missing_required_column_raises_error(sample_dataframe):
-    """Vérifie qu'une colonne obligatoire manquante est interceptée."""
+    """Verify that a missing required column is caught."""
     corrupted_df = sample_dataframe.drop(columns=["registered"])
 
     ok, errors = validate_required_columns(corrupted_df)
@@ -101,7 +101,7 @@ def test_missing_required_column_raises_error(sample_dataframe):
 
 
 def test_critical_column_with_null_raises_error(sample_dataframe):
-    """Vérifie qu'une valeur nulle sur une clé critique ('instant' ou 'dteday') lève une exception."""
+    """Verify that a null value in a critical key ('instant' or 'dteday') raises an error."""
     corrupted_df = sample_dataframe.copy()
     corrupted_df.loc[0, "instant"] = None
 
@@ -114,9 +114,9 @@ def test_critical_column_with_null_raises_error(sample_dataframe):
 
 
 def test_hour_out_of_bounds_detected(sample_dataframe):
-    """Vérifie que l'heure doit être comprise entre 0 et 23."""
+    """Verify that hour values must be between 0 and 23."""
     corrupted_df = sample_dataframe.copy()
-    corrupted_df.loc[0, "hr"] = 25  # Heure invalide
+    corrupted_df.loc[0, "hr"] = 25  # Invalid hour
 
     ok, errors = validate_column_ranges(corrupted_df)
     assert ok is False
@@ -127,7 +127,7 @@ def test_hour_out_of_bounds_detected(sample_dataframe):
 
 
 def test_negative_rental_count_rejected(sample_dataframe):
-    """Vérifie qu'un nombre de locations négatif est rejeté."""
+    """Verify that negative rental counts are rejected."""
     corrupted_df = sample_dataframe.copy()
     corrupted_df.loc[0, "casual"] = -10
 

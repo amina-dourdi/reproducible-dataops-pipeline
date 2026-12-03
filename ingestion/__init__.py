@@ -1,6 +1,6 @@
 """
-Package Ingestion - Reproducible DataOps Pipeline
-Module de validation de schéma et de chargement des données brutes dans DuckDB.
+Ingestion Package - Reproducible DataOps Pipeline
+Schema validation and raw data loading into DuckDB.
 """
 
 from ingestion.validate_schema import (
