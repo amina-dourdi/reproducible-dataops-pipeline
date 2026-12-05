@@ -1,0 +1,13 @@
+version: 2
+
+models:
+  - name: mart_daily_rentals
+    description: "Daily bike rental totals aggregated from hourly records."
+    columns:
+      - name: rental_date
+        data_tests:
+          - not_null
+          - unique
+      - name: daily_total_rentals
+        data_tests:
+          - not_null
