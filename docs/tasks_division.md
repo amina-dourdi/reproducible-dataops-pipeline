@@ -220,7 +220,7 @@ flowchart TD
 | A6 | `tests/test_ingestion.py` | Tests de robustesse de chargement | ✅ Terminé |
 | A7 | `tests/test_data_quality.py` | Tests pytest de cohérence métier (`cnt`) | ✅ Terminé |
 | A8 | `scripts/run_pipeline.py` | Script principal d'exécution séquentielle | ✅ Terminé |
-| A9 | `scripts/rollback.py` | Script interactif et sécurisé de rollback | À faire |
+| A9 | `scripts/rollback.py` | Script interactif et sécurisé de rollback | ✅ Terminé |
 
 ---
 
