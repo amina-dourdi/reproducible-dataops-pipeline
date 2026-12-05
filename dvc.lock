@@ -17,9 +17,9 @@ stages:
       size: 281
     - path: dbt_project/models
       hash: md5
-      md5: 120329b47c22656dca567352f5aa8c98.dir
-      size: 5763
-      nfiles: 10
+      md5: 1f741b1eb5d10f2ee4810fe2e5669af9.dir
+      size: 6634
+      nfiles: 12
     - path: dbt_project/profiles.yml
       hash: md5
       md5: c5cea73bb8e8a7e497db5ea6a167e530
@@ -31,8 +31,8 @@ stages:
       nfiles: 2
     - path: ingestion
       hash: md5
-      md5: b143b3e82e9f7ad70fd9d925a53f7020.dir
-      size: 28466
+      md5: 537194567d516e4efcf1092e2a3e0a05.dir
+      size: 27125
       nfiles: 6
     - path: requirements.txt
       hash: md5
@@ -44,20 +44,20 @@ stages:
       size: 1541
     - path: scripts/run_pipeline.py
       hash: md5
-      md5: 25b769885ff21e82a2c134350dc5d18d
-      size: 6231
+      md5: b2fce13a29fabae3db8d1db3c69ae8fd
+      size: 5978
     - path: tests/fixtures/sample_hour.csv
       hash: md5
       md5: dd2f2b4e49deb366b95eb05c7a747b41
       size: 1640
     - path: tests/test_data_quality.py
       hash: md5
-      md5: 31a2d6ca3926d4fde0f21bdb1f13248d
-      size: 4965
+      md5: 3d85e5c612aa7696fd9c2d003168a06e
+      size: 4712
     - path: tests/test_ingestion.py
       hash: md5
-      md5: 7792a27d1b78d6c2531ff12999977e96
-      size: 4095
+      md5: ac81fe33d9ac110f90e5b9fc17531f6b
+      size: 3883
     outs:
     - path: data/processed/monthly_rentals.csv
       hash: md5
