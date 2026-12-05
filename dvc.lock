@@ -1,0 +1,65 @@
+schema: '2.0'
+stages:
+  monthly_export:
+    cmd:
+    - python scripts/run_pipeline.py --input data/raw/hour.csv --db 
+      database/bike_sharing_monthly_build.duckdb
+    - python scripts/export_monthly_rentals.py --db 
+      database/bike_sharing_monthly_build.duckdb
+    deps:
+    - path: data/raw/hour.csv
+      hash: md5
+      md5: d50bd5a6f55131e72a7bedc334e2fce1
+      size: 1156736
+    - path: dbt_project/dbt_project.yml
+      hash: md5
+      md5: 81cbafb2d2236e9744f1b171d132872a
+      size: 281
+    - path: dbt_project/models
+      hash: md5
+      md5: 120329b47c22656dca567352f5aa8c98.dir
+      size: 5763
+      nfiles: 10
+    - path: dbt_project/profiles.yml
+      hash: md5
+      md5: c5cea73bb8e8a7e497db5ea6a167e530
+      size: 146
+    - path: dbt_project/tests
+      hash: md5
+      md5: a279e507e3b853656e9b7dd9395893b7.dir
+      size: 727
+      nfiles: 2
+    - path: ingestion
+      hash: md5
+      md5: b143b3e82e9f7ad70fd9d925a53f7020.dir
+      size: 28466
+      nfiles: 6
+    - path: requirements.txt
+      hash: md5
+      md5: 30d0f07a2d82c76b7f505c0ed80bb09e
+      size: 567
+    - path: scripts/export_monthly_rentals.py
+      hash: md5
+      md5: fe84feb1ac51ac1493985e1167acd868
+      size: 1541
+    - path: scripts/run_pipeline.py
+      hash: md5
+      md5: 25b769885ff21e82a2c134350dc5d18d
+      size: 6231
+    - path: tests/fixtures/sample_hour.csv
+      hash: md5
+      md5: dd2f2b4e49deb366b95eb05c7a747b41
+      size: 1640
+    - path: tests/test_data_quality.py
+      hash: md5
+      md5: 31a2d6ca3926d4fde0f21bdb1f13248d
+      size: 4965
+    - path: tests/test_ingestion.py
+      hash: md5
+      md5: 7792a27d1b78d6c2531ff12999977e96
+      size: 4095
+    outs:
+    - path: data/processed/monthly_rentals.csv
+      hash: md5
+      md5: fed6e576e1e3048f5dc538c31953c729
+      size: 451
