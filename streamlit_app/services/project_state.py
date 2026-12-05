@@ -272,6 +272,12 @@ def dataset_quality() -> dict[str, Any]:
 
 def github_state() -> dict[str, Any]:
     """Query GitHub Actions; use a local token for private repositories without displaying it."""
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(PROJECT_ROOT / ".env")
+    except ImportError:
+        pass
+
     remote = _command("git", "remote", "get-url", "origin")
     if remote["returncode"] != 0 or not remote["stdout"]:
         return {"available": False, "error": "Git origin is not configured"}
@@ -279,33 +285,50 @@ def github_state() -> dict[str, Any]:
     if not match:
         return {"available": False, "error": "Origin is not a GitHub repository"}
     owner, repo = match.group(1), match.group(2)
-    url = f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/ci.yml/runs?per_page=20"
+    urls = [
+        f"https://api.github.com/repos/{owner}/{repo}/actions/workflows/ci.yml/runs?per_page=20",
+        f"https://api.github.com/repos/{owner}/{repo}/actions/runs?per_page=20",
+    ]
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "DataOps-Studio"}
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    request = urllib.request.Request(url, headers=headers)
-    try:
-        with urllib.request.urlopen(request, timeout=8) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-        runs = payload.get("workflow_runs", [])
-        normalized = [{
-            "id": run.get("id"),
-            "name": run.get("name"),
-            "status": run.get("status"),
-            "conclusion": run.get("conclusion"),
-            "branch": run.get("head_branch"),
-            "sha": run.get("head_sha"),
-            "created_at": run.get("created_at"),
-            "updated_at": run.get("updated_at"),
-            "html_url": run.get("html_url"),
-            "event": run.get("event"),
-        } for run in runs]
-        successful = next((run for run in normalized if run.get("conclusion") == "success" and run.get("branch") == "main"), None)
-        latest = normalized[0] if normalized else None
-        return {"available": True, "repo": f"{owner}/{repo}", "runs": normalized, "latest": latest, "latest_success": successful}
-    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
-        return {"available": False, "repo": f"{owner}/{repo}", "error": str(exc)}
+
+    last_error: str = "Unknown GitHub API error"
+    payload = None
+    for url in urls:
+        request = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=8) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404 and not token:
+                last_error = "HTTP 404: dépôt privé ou workflow CI introuvable sans GH_TOKEN. Utilise la version stable locale."
+            else:
+                last_error = f"HTTP {exc.code}: {exc.reason}"
+        except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+            last_error = str(exc)
+
+    if payload is None:
+        return {"available": False, "repo": f"{owner}/{repo}", "error": last_error}
+
+    runs = payload.get("workflow_runs", [])
+    normalized = [{
+        "id": run.get("id"),
+        "name": run.get("name"),
+        "status": run.get("status"),
+        "conclusion": run.get("conclusion"),
+        "branch": run.get("head_branch"),
+        "sha": run.get("head_sha"),
+        "created_at": run.get("created_at"),
+        "updated_at": run.get("updated_at"),
+        "html_url": run.get("html_url"),
+        "event": run.get("event"),
+    } for run in runs]
+    successful = next((run for run in normalized if run.get("conclusion") == "success" and run.get("branch") == "main"), None)
+    latest = normalized[0] if normalized else None
+    return {"available": True, "repo": f"{owner}/{repo}", "runs": normalized, "latest": latest, "latest_success": successful}
 
 
 def parse_dbt_lock_hash() -> str | None:

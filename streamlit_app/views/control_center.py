@@ -573,15 +573,34 @@ def _render_sql_comparison(lab: dict) -> None:
         st.caption(f"Comparaison graphique indisponible : {exc}")
 
 
-def _render_lab(ci: dict, git: dict) -> None:
+def _resolve_stable_candidate(ci: dict | None, git: dict, history: list[dict]) -> dict | None:
+    """Select the GitHub main CI success commit, or fall back to a locally validated commit."""
+    ci_success = (ci or {}).get("latest_success") if (ci or {}).get("available") else None
+    if ci_success and ci_success.get("sha"):
+        return {"sha": ci_success["sha"], "source": "GitHub Actions CI (main)"}
+
+    for item in history:
+        if item.get("kind") == "pipeline" and item.get("status") == "success" and item.get("commit"):
+            return {"sha": item["commit"], "source": "Validation locale (pipeline Studio réussi)"}
+
+    local_sha = (git.get("commit") or {}).get("sha")
+    cache_dir = PROJECT_ROOT / ".dvc" / "cache"
+    if local_sha and (PROJECT_ROOT / "dvc.lock").is_file() and cache_dir.is_dir() and any(cache_dir.iterdir()):
+        return {"sha": local_sha, "source": "Baseline locale (HEAD + dvc.lock)"}
+    return None
+
+
+def _render_lab(ci: dict, git: dict, history: list[dict]) -> None:
     st.caption("Scénario exécuté dans un worktree temporaire isolé. Les données originales, la branche principale et le remote B2 restent hors de la démonstration.")
-    stable = ci.get("latest_success") if ci.get("available") else None
+    stable = _resolve_stable_candidate(ci, git, history)
     lab = st.session_state.get("dataops_lab")
     local_commit = (git.get("commit") or {}).get("sha")
     if not stable:
-        st.info("Prérequis manquant : GitHub ne fournit pas de run réussi récent sur main. Le lancement et le rollback du laboratoire restent désactivés plutôt que de supposer une version stable.")
+        st.info("Prérequis manquant : aucune version stable CI ni validation locale (pipeline réussi / dvc.lock) n'est disponible.")
     elif stable.get("sha") != local_commit:
-        st.info(f"Version stable CI : `{stable['sha'][:7]}`. Commit local : `{(local_commit or '')[:7]}`. Le laboratoire vérifie que les fichiers DVC correspondants sont présents localement avant d'activer un scénario.")
+        st.info(f"Version stable ({stable['source']}) : `{stable['sha'][:7]}`. Commit local : `{(local_commit or '')[:7]}`. Le laboratoire vérifie la présence locale des fichiers DVC.")
+    else:
+        st.caption(f"Référence stable active · `{stable['sha'][:7]}` · {stable['source']}")
 
     if not lab:
         scenario = st.radio("Scénario", ["Erreur dans les données", "Régression SQL du Mart mensuel"], horizontal=True)
@@ -807,7 +826,7 @@ def _render_quality_block(quality: dict, record: dict | None) -> None:
     failed = sum(not bool(check.get("passed")) for check in checks)
     executed_checks = quality.get("available") and bool(checks)
     status = "Valide" if executed_checks and not failed else ("À corriger" if failed else "Non exécuté")
-    chart_col, summary_col = st.columns([.85, 1.8], vertical_alignment="center")
+    chart_col, summary_col = st.columns([1.15, 1.7], vertical_alignment="center")
     if executed_checks:
         remainder = max(0, len(checks) - passed)
         labels, values, colors = ["Réussis", "Restants"], [passed, remainder], ["#A34F78", "#EDE3E9"]
@@ -817,9 +836,9 @@ def _render_quality_block(quality: dict, record: dict | None) -> None:
         labels, values, colors, center = ["Non exécuté"], [1], ["#EDE3E9"], "—"
         hovertemplate, hoverinfo = None, "skip"
     donut = go.Figure(go.Pie(labels=labels, values=values, hole=.76, sort=False, marker={"colors": colors}, textinfo="none", hovertemplate=hovertemplate, hoverinfo=hoverinfo))
-    donut.update_layout(height=150, margin={"l": 0, "r": 0, "t": 0, "b": 0}, showlegend=False, paper_bgcolor="rgba(0,0,0,0)", annotations=[{"text": center, "x": .5, "y": .54, "font": {"size": 22, "color": "#302735"}, "showarrow": False}, {"text": "contrôles CSV", "x": .5, "y": .35, "font": {"size": 9, "color": "#6B5F6B"}, "showarrow": False}])
+    donut.update_layout(width=145, height=145, autosize=False, margin={"l": 10, "r": 10, "t": 10, "b": 10}, showlegend=False, paper_bgcolor="rgba(0,0,0,0)", annotations=[{"text": center, "x": .5, "y": .54, "font": {"size": 22, "color": "#302735"}, "showarrow": False}, {"text": "contrôles CSV", "x": .5, "y": .35, "font": {"size": 9, "color": "#6B5F6B"}, "showarrow": False}])
     with chart_col:
-        st.plotly_chart(donut, width="stretch", config={"displayModeBar": False})
+        st.plotly_chart(donut, width="content", config={"displayModeBar": False})
     with summary_col:
         st.markdown(f'<span class="studio-badge studio-badge-{_status_class(status)}">{escape(status)}</span>', unsafe_allow_html=True)
         if quality.get("available"):
@@ -895,13 +914,24 @@ def _render_quality_details_dialog(quality: dict, record: dict | None) -> None:
 
 def _verified_stable_commit(ci: dict | None, history: list[dict]) -> dict | None:
     """Require a matching reconstructed DVC reference before displaying a stable version."""
-    candidate = (ci or {}).get("latest_success")
-    if not candidate:
-        return None
+    candidates: list[tuple[str, str]] = []
+    ci_success = (ci or {}).get("latest_success")
+    if ci_success and ci_success.get("sha"):
+        candidates.append((ci_success["sha"], "CI main + comparaison DVC"))
+    for item in history:
+        if item.get("kind") == "pipeline" and item.get("status") == "success" and item.get("commit"):
+            candidates.append((item["commit"], "Validation locale + comparaison DVC"))
+            break
+
     for row in history:
         comparison = row.get("comparison") or {}
-        if row.get("kind") == "rollback_lab_comparison" and comparison.get("matches_reference") and row.get("commit") == candidate.get("sha"):
-            return candidate
+        if row.get("kind") == "rollback_lab_comparison" and comparison.get("matches_reference"):
+            row_commit = row.get("commit")
+            for sha, source in candidates:
+                if row_commit == sha:
+                    return {"sha": sha, "source": source}
+            if row_commit:
+                return {"sha": row_commit, "source": "Rollback Lab + comparaison DVC"}
     return None
 
 
@@ -937,9 +967,14 @@ def _render_version_block(git: dict, dvc: dict, db: dict, ci: dict | None, histo
         _render_versions(dvc_details, dbt, database, db, ci or {}, git)
 
 
-def _render_lab_cards() -> None:
-    """Offer the two isolated scenarios as compact cards and fetch CI only on demand."""
+def _render_lab_cards(ci: dict | None, git: dict, history: list[dict]) -> None:
+    """Offer the two isolated scenarios using CI main or a locally validated stable commit."""
     st.markdown('<div class="studio-panel-title">Validation & Rollback Lab</div>', unsafe_allow_html=True)
+    candidate = _resolve_stable_candidate(ci, git, history)
+    if candidate:
+        st.caption(f"Version stable prête · `{candidate['sha'][:7]}` · {candidate['source']}")
+    else:
+        st.caption("Aucune version stable disponible : exécute d'abord le pipeline localement ou charge la CI.")
     first, second = st.columns(2)
     cards = [
         (first, "Scenario A · Data Quality Failure", "Injecter une incohérence cnt ≠ casual + registered dans la copie isolée, puis vérifier le rejet par la validation.", "data", "quality"),
@@ -949,15 +984,15 @@ def _render_lab_cards() -> None:
         with column:
             st.markdown(f'<div class="studio-lab-card"><div class="studio-card-head"><span class="studio-icon">{_ICON_SVG[icon]}</span><span class="studio-lab-title">{escape(title)}</span></div><div class="studio-lab-copy">{escape(copy)}</div></div>', unsafe_allow_html=True)
             if st.button("Start Scenario", key=f"start_lab_{scenario}", type="primary"):
-                with st.spinner("Recherche d’un commit CI candidat et vérification des prérequis DVC locaux…"):
-                    ci = st.session_state.get("studio_ci") or _cached_github_state()
-                    st.session_state["studio_ci"] = ci
-                    candidate = ci.get("latest_success") if ci.get("available") else None
-                    if not candidate:
-                        st.session_state["studio_lab_error"] = "Aucun commit main avec CI réussie n’est accessible. Configure l’accès GitHub puis actualise la CI."
+                with st.spinner("Vérification de la version stable et des prérequis DVC locaux…"):
+                    active_ci = ci or _cached_github_state()
+                    st.session_state["studio_ci"] = active_ci
+                    selected = _resolve_stable_candidate(active_ci, git, history)
+                    if not selected:
+                        st.session_state["studio_lab_error"] = "Aucune version stable trouvée (ni CI GitHub sur main, ni pipeline local réussi). Exécute d'abord Run Pipeline."
                     else:
                         try:
-                            st.session_state["dataops_lab"] = prepare_lab(candidate["sha"], scenario)
+                            st.session_state["dataops_lab"] = prepare_lab(selected["sha"], scenario)
                             st.session_state.pop("studio_lab_error", None)
                         except Exception as exc:
                             st.session_state["studio_lab_error"] = str(exc)
@@ -1096,9 +1131,9 @@ def render() -> None:
 
     with st.container(border=True):
         if st.session_state.get("dataops_lab"):
-            _render_lab(ci or {"available": False}, git)
+            _render_lab(ci or {"available": False}, git, history)
         else:
-            _render_lab_cards()
+            _render_lab_cards(ci, git, history)
 
     left, right = st.columns([1.45, 1], gap="medium")
     with left:

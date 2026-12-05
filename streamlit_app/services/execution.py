@@ -128,10 +128,23 @@ def _test_counts() -> dict[str, int | None]:
 
 
 def _python_test_counts(output: str) -> dict[str, int | None]:
-    match = re.search(r"(?m)^=+\s*(?:(\d+) passed)?\s*(?:(\d+) failed)?\s*(?:(\d+) skipped)?", output)
-    if not match:
+    """Parse pytest's final summary line while ignoring banner separator lines."""
+    clean = re.sub(r"\x1b\[[0-9;]*m", "", output)
+    summary_lines = re.findall(
+        r"(?m)^=+\s+.*\b\d+\s+(?:passed|failed|skipped|errors?)\b.*=+\s*$",
+        clean,
+    )
+    if not summary_lines:
         return {"passed": None, "failed": None, "skipped": None}
-    return {"passed": int(match.group(1) or 0), "failed": int(match.group(2) or 0), "skipped": int(match.group(3) or 0)}
+    summary = summary_lines[-1]
+    passed = re.search(r"(\d+)\s+passed", summary)
+    failed = re.search(r"(\d+)\s+failed", summary)
+    skipped = re.search(r"(\d+)\s+skipped", summary)
+    return {
+        "passed": int(passed.group(1)) if passed else 0,
+        "failed": int(failed.group(1)) if failed else 0,
+        "skipped": int(skipped.group(1)) if skipped else 0,
+    }
 
 
 def run_pipeline(
