@@ -22,3 +22,7 @@ python-dotenv>=1.0.0
 
 # Exploratory Data Analysis (EDA) & Plotting
 matplotlib>=3.7.0
+
+# Local DataOps operations interface
+streamlit>=1.50.0
+plotly>=5.0.0
