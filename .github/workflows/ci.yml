@@ -13,9 +13,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
 
-    env:
-      # Use a temporary database on the GitHub runner, not a developer's local database.
-      DBT_DUCKDB_PATH: ${{ runner.temp }}/bike_sharing_ci.duckdb
+    
 
     steps:
       - name: Check out repository
@@ -37,4 +35,7 @@ jobs:
         run: python -m pytest tests/ -q
 
       - name: Compile dbt project
+        env:
+          # Use a temporary database on the GitHub runner, not a developer's local database.
+          DBT_DUCKDB_PATH: ${{ runner.temp }}/bike_sharing_ci.duckdb
         run: dbt compile --project-dir ./dbt_project --profiles-dir ./dbt_project
