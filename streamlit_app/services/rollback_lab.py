@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,32 @@ import yaml
 
 from streamlit_app.services.execution import append_history, operation_lock, run_streaming_command
 from streamlit_app.services.project_state import PROJECT_ROOT, tool_path
+
+
+def _validated_lab_paths(lab: dict) -> tuple[Path, Path]:
+    """Validate that every mutable lab path resolves inside its disposable temp directory."""
+    lab_id = str(lab.get("id", ""))
+    if not re.fullmatch(r"[0-9a-f]{12}", lab_id):
+        raise ValueError("Safety check rejected the Rollback Lab identifier.")
+    allowed_root = (Path(tempfile.gettempdir()) / "dataops-studio-labs").resolve()
+    lab_root = Path(lab.get("lab_root", "")).resolve()
+    worktree = Path(lab.get("worktree", "")).resolve()
+    expected_root = (allowed_root / lab_id).resolve()
+    expected_worktree = expected_root / "workspace"
+    if lab_root != expected_root or worktree != expected_worktree:
+        raise ValueError("Safety check rejected paths outside this disposable Rollback Lab.")
+    if not (worktree / ".git").is_file() or not (lab_root / "stable_monthly_reference.csv").is_file():
+        raise ValueError("Safety check could not verify the registered worktree and stable reference.")
+    database = Path(lab.get("database", "")).resolve()
+    reference = Path(lab.get("reference", "")).resolve()
+    try:
+        database.relative_to(worktree)
+        reference.relative_to(lab_root)
+    except ValueError as exc:
+        raise ValueError("Safety check rejected a database or reference outside the isolated lab.") from exc
+    if reference != (lab_root / "stable_monthly_reference.csv").resolve():
+        raise ValueError("Safety check rejected an unexpected stable-reference path.")
+    return lab_root, worktree
 
 
 def _digest(path: Path) -> str:
@@ -70,6 +97,30 @@ def prepare_lab(stable_commit: str, scenario: str) -> dict:
         destination_cache.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(cache, destination_cache, dirs_exist_ok=True)
 
+        # Keep DVC's cache and state local to this disposable worktree. On Windows,
+        # the default system cache can be shared under ProgramData and may be
+        # inaccessible or unsafe to modify during an isolated rollback exercise.
+        cache_config = subprocess.run(
+            [dvc, "config", "--local", "cache.dir", str(destination_cache)],
+            cwd=worktree, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=30,
+        )
+        if cache_config.returncode:
+            raise RuntimeError(
+                cache_config.stderr.strip() or cache_config.stdout.strip()
+                or "Could not configure the isolated DVC cache."
+            )
+        site_cache = subprocess.run(
+            [dvc, "config", "--local", "core.site_cache_dir", str(lab_root / "dvc-site-cache")],
+            cwd=worktree, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=30,
+        )
+        if site_cache.returncode:
+            raise RuntimeError(
+                site_cache.stderr.strip() or site_cache.stdout.strip()
+                or "Could not configure the isolated DVC site cache."
+            )
+
         # Restore only from the copied local cache. This preflight never invokes dvc pull or contacts B2.
         checkout = subprocess.run(
             [dvc, "checkout"], cwd=worktree, capture_output=True, text=True,
@@ -120,7 +171,8 @@ def prepare_lab(stable_commit: str, scenario: str) -> dict:
 
 def inject_data_error(lab: dict) -> dict:
     """Corrupt one row only in the disposable worktree's DVC-managed CSV."""
-    raw = Path(lab["worktree"]) / "data" / "raw" / "hour.csv"
+    _, worktree = _validated_lab_paths(lab)
+    raw = worktree / "data" / "raw" / "hour.csv"
     frame = pd.read_csv(raw)
     required = {"instant", "dteday", "hr", "casual", "registered", "cnt"}
     if not required.issubset(frame.columns) or frame.empty:
@@ -137,7 +189,8 @@ def inject_data_error(lab: dict) -> dict:
 
 def inject_sql_error(lab: dict) -> dict:
     """Change only the disposable worktree's monthly aggregation formula."""
-    model = Path(lab["worktree"]) / "dbt_project" / "models" / "marts" / "mart_monthly_rentals.sql"
+    _, worktree = _validated_lab_paths(lab)
+    model = worktree / "dbt_project" / "models" / "marts" / "mart_monthly_rentals.sql"
     content = model.read_text(encoding="utf-8")
     marker = "sum(total_rentals) monthly_rentals"
     if content.count(marker) != 1:
@@ -150,7 +203,7 @@ def inject_sql_error(lab: dict) -> dict:
 
 def run_lab_pipeline(lab: dict, on_line: Callable[[str], None] | None = None) -> dict:
     """Execute the existing orchestrator inside the isolated worktree and capture real output."""
-    worktree = Path(lab["worktree"])
+    _, worktree = _validated_lab_paths(lab)
     database = Path(lab["database"])
     env = os.environ.copy()
     env["DUCKDB_PATH"] = str(database)
@@ -189,7 +242,7 @@ def run_lab_pipeline(lab: dict, on_line: Callable[[str], None] | None = None) ->
 
 def _export_and_compare(lab: dict) -> dict:
     """Export the generated monthly mart in the lab and compare it with the stable CSV."""
-    worktree = Path(lab["worktree"])
+    _, worktree = _validated_lab_paths(lab)
     database = Path(lab["database"])
     output_path = worktree / "data" / "processed" / "monthly_rentals.csv"
     command = [sys.executable, "scripts/export_monthly_rentals.py", "--db", str(database)]
@@ -216,20 +269,38 @@ def _export_and_compare(lab: dict) -> dict:
 
 
 def rollback_lab(lab: dict, confirmed: bool, on_line: Callable[[str], None] | None = None) -> dict:
-    """Call Amina's existing rollback script only after explicit in-app confirmation."""
+    """Call the rollback script only after confirmation and isolated-path verification."""
     if not confirmed:
         raise PermissionError("Explicit in-app rollback confirmation is required.")
     if lab.get("status") not in {"pipeline_failed", "regression_detected", "no_regression_detected", "pipeline_succeeded"}:
         raise RuntimeError("Run the isolated failure scenario before requesting rollback.")
-    worktree = Path(lab["worktree"])
+    _, worktree = _validated_lab_paths(lab)
+    rollback_source = (PROJECT_ROOT / "scripts" / "rollback.py").resolve()
+    rollback_target = (worktree / "scripts" / "rollback.py").resolve()
+    try:
+        rollback_source.relative_to(PROJECT_ROOT.resolve())
+        rollback_target.relative_to(worktree.resolve())
+    except ValueError as exc:
+        raise ValueError("Safety check rejected the rollback script path.") from exc
+    # The lab is checked out at its stable commit, whose rollback.py may predate
+    # the guarded DVC force option. Stage the currently running project's script
+    # into this isolated worktree so its CLI matches the arguments below.
+    shutil.copy2(rollback_source, rollback_target)
+    cli_check = subprocess.run(
+        [sys.executable, str(rollback_target), "--help"], cwd=worktree,
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30,
+    )
+    if cli_check.returncode or "--lab-force-dvc" not in cli_check.stdout:
+        raise RuntimeError("The isolated rollback script does not support the guarded DVC restore option.")
     database = Path(lab["database"])
     env = os.environ.copy()
     env["DUCKDB_PATH"] = str(database)
     env["DBT_DUCKDB_PATH"] = str(database)
     env["PYTHONUNBUFFERED"] = "1"
-    command = [sys.executable, "-u", "scripts/rollback.py", "--target-commit", lab["stable_commit"], "--yes"]
-    if lab["scenario"] == "sql":
-        command.append("--force")
+    command = [
+        sys.executable, "-u", "scripts/rollback.py", "--target-commit", lab["stable_commit"],
+        "--yes", "--force", "--lab-force-dvc",
+    ]
     started = datetime.now(timezone.utc)
     start_time = __import__("time").monotonic()
     with operation_lock():
@@ -263,11 +334,7 @@ def rollback_lab(lab: dict, confirmed: bool, on_line: Callable[[str], None] | No
 
 def cleanup_lab(lab: dict) -> None:
     """Remove only the application's disposable temp worktree and its registered Git metadata."""
-    lab_root = Path(lab["lab_root"]).resolve()
-    allowed_root = (Path(tempfile.gettempdir()) / "dataops-studio-labs").resolve()
-    if allowed_root not in lab_root.parents or not (lab_root / "workspace" / ".git").is_file():
-        raise ValueError("Safety check rejected cleanup because the target is not a DataOps Studio lab worktree.")
-    worktree = lab_root / "workspace"
+    lab_root, worktree = _validated_lab_paths(lab)
     git = shutil.which("git") or "git"
     removed = subprocess.run(
         [git, "worktree", "remove", "--force", str(worktree)], cwd=PROJECT_ROOT,

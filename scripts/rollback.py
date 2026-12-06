@@ -19,6 +19,7 @@ import shutil
 import logging
 import argparse
 import subprocess
+import tempfile
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -33,6 +34,28 @@ load_dotenv(PROJECT_ROOT / ".env")
 # Logging configuration
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
+
+
+def is_isolated_lab_worktree() -> bool:
+    """Return True only for a registered disposable DataOps Studio lab worktree."""
+    root = PROJECT_ROOT.resolve()
+    lab_base = (Path(tempfile.gettempdir()) / "dataops-studio-labs").resolve()
+    try:
+        relative = root.relative_to(lab_base)
+    except ValueError:
+        return False
+    if len(relative.parts) != 2 or relative.parts[1] != "workspace":
+        return False
+    lab_id = relative.parts[0]
+    if len(lab_id) != 12 or any(char not in "0123456789abcdef" for char in lab_id.lower()):
+        return False
+    if not (root / ".git").is_file() or not (root.parent / "stable_monthly_reference.csv").is_file():
+        return False
+    result = subprocess.run(
+        [shutil.which("git") or "git", "rev-parse", "--show-toplevel"],
+        cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace",
+    )
+    return result.returncode == 0 and Path(result.stdout.strip()).resolve() == root
 
 
 def get_dvc_executable() -> str:
@@ -103,6 +126,7 @@ def perform_rollback(
     dry_run: bool = False,
     auto_confirm: bool = False,
     force: bool = False,
+    force_dvc_restore: bool = False,
 ) -> None:
     """Execute the guarded rollback workflow with human confirmation."""
     # 1. Inspect current state
@@ -113,6 +137,18 @@ def perform_rollback(
     # 2. Validate target commit
     target_full, target_msg = verify_target_commit(target_commit)
     target_short = target_full[:7]
+
+    lab_worktree = is_isolated_lab_worktree()
+    if (force or force_dvc_restore) and not lab_worktree:
+        raise PermissionError(
+            "Forced Git or DVC restoration is allowed only inside a verified disposable Rollback Lab worktree."
+        )
+    if lab_worktree:
+        try:
+            duckdb_path_check = (PROJECT_ROOT / os.getenv("DUCKDB_PATH", "database/bike_sharing.duckdb")).resolve()
+            duckdb_path_check.relative_to(PROJECT_ROOT.resolve())
+        except ValueError as exc:
+            raise PermissionError("The Rollback Lab DuckDB path must remain inside its isolated worktree.") from exc
 
     # 3. Safety check for uncommitted changes to tracked files
     dirty_files = check_working_tree_clean()
@@ -134,7 +170,8 @@ def perform_rollback(
     print(f"DuckDB target  : {duckdb_path}")
     print("\nOperations to be executed:")
     print(f"  1. Restore Git code       : git checkout {target_short}")
-    print(f"  2. Restore DVC data       : {Path(dvc_exe).name} checkout")
+    dvc_preview = f"{Path(dvc_exe).name} checkout" + (" --force (isolated lab only)" if force_dvc_restore else "")
+    print(f"  2. Restore DVC data       : {dvc_preview}")
     print(f"  3. Clean stale DuckDB     : remove existing DuckDB file (if present)")
     print(f"  4. Rebuild & verify       : python scripts/run_pipeline.py")
 
@@ -159,10 +196,16 @@ def perform_rollback(
 
     print_banner("STEP 2/4: Restoring Data (DVC Checkout)")
     try:
-        run_live([dvc_exe, "checkout"], "dvc checkout")
+        checkout_cmd = [dvc_exe, "checkout"]
+        if force_dvc_restore:
+            checkout_cmd.append("--force")
+        run_live(checkout_cmd, "dvc checkout")
     except RuntimeError:
         logger.warning("Local DVC cache miss. Attempting `dvc pull` from configured remote...")
-        run_live([dvc_exe, "pull"], "dvc pull")
+        pull_cmd = [dvc_exe, "pull"]
+        if force_dvc_restore:
+            pull_cmd.append("--force")
+        run_live(pull_cmd, "dvc pull")
 
     print_banner("STEP 3/4: Cleaning Stale DuckDB Database")
     if duckdb_path.exists():
@@ -201,7 +244,12 @@ def main() -> None:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="Allow rollback even if tracked files have uncommitted local changes.",
+        help="Force Git checkout only in a verified disposable Rollback Lab worktree.",
+    )
+    parser.add_argument(
+        "--lab-force-dvc",
+        action="store_true",
+        help="Force DVC checkout/pull only in a verified disposable Rollback Lab worktree after confirmation.",
     )
 
     args = parser.parse_args()
@@ -221,6 +269,7 @@ def main() -> None:
             dry_run=args.dry_run,
             auto_confirm=args.yes,
             force=args.force,
+            force_dvc_restore=args.lab_force_dvc,
         )
     except Exception as exc:
         logger.error(f"\n[ROLLBACK FAILED] {exc}")
