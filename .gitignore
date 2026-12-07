@@ -55,3 +55,11 @@ Thumbs.db
 .idea/
 
 dbt_project/.user.yml
+
+# Presentation and demonstration files
+docs/MiniProjet_DataOps_Amina_Firdawss/
+docs/MiniProjet_DataOps_Amina_Firdawss.zip
+docs/DataOps_Demonstration_Amina_Firdawss.mp4
+
+# Temporary Word files
+~$*.docx
